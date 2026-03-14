@@ -1,0 +1,340 @@
+import { useEffect, useState, useRef } from "react";
+import axios from "axios";
+import image1 from "./general.jpg";
+import { getAuthToken } from "../../services/auth";
+import { useNavigate } from "react-router-dom";
+import html2canvas from "html2canvas";
+import jsPDF from "jspdf";
+import arrowBack from "./left-arrow.png";
+
+export const MokatabatSaderaInternal = () => {
+  const { token } = getAuthToken();
+  const navigate = useNavigate();
+  const tableRef = useRef(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [mokatbat, setMokatbat] = useState({
+    loading: true,
+    result: [],
+    err: null,
+  });
+
+  // pagination state:
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 20;
+
+  useEffect(() => {
+    fetchPapers();
+  }, [token]);
+
+  const fetchPapers = () => {
+    setMokatbat({ loading: true, result: [], err: null });
+    axios
+      .get("http://localhost:3001/api/MokatabatSaderaInternal", {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then((response) => {
+        setMokatbat({
+          loading: false,
+          result: response.data.data || [],
+          err: null,
+        });
+        setCurrentPage(1); // reset to first page
+      })
+      .catch((error) => {
+        setMokatbat({
+          loading: false,
+          result: [],
+          err: [{ msg: error.response?.data?.message || "حدث خطأ ما" }],
+        });
+      });
+  };
+
+  const handleDelete = (id) => {
+    if (!window.confirm("هل أنت متأكد أنك تريد حذف هذه المكاتبة ؟")) return;
+    axios
+      .delete(`http://localhost:3001/api/MokatabatSaderaInternal/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then(() =>
+        setMokatbat((prev) => ({
+          ...prev,
+          result: prev.result.filter((item) => item.id !== id),
+        }))
+      )
+      .catch((error) => {
+        alert(error.response?.data?.message || "حدث خطأ أثناء الحذف");
+      });
+  };
+
+  // filtered array
+  const filtered = mokatbat.result.filter((item) => {
+    const q = searchQuery.toLowerCase();
+    return (
+      item.code?.toLowerCase().includes(q) ||
+      item.topic?.toLowerCase().includes(q) ||
+      item.date?.toLowerCase().includes(q) ||
+      item.elGehaElMorsalMenha?.toLowerCase().includes(q) ||
+      item.elGehaElSaderLaha?.toLowerCase().includes(q)
+    );
+  });
+
+  // pagination calculations
+  const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);
+  const startIdx = (currentPage - 1) * ITEMS_PER_PAGE;
+  const pageItems = filtered.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+
+  const loadingSpinner = () => (
+    <div className="container h-100">
+      <div className="row h-100 justify-content-center align-items-center">
+        <div className="spinner-border" role="status">
+          <span className="sr-only">Loading...</span>
+        </div>
+      </div>
+    </div>
+  );
+
+  const errorView = () => (
+    <div className="container">
+      <div className="row">
+        {mokatbat.err.map((err, i) => (
+          <div key={i} className="col-sm-12 alert alert-danger">
+            {err.msg}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderTable = () => (
+    <>
+      <button
+        onClick={() => navigate("/mokatbatInternal")}
+        style={{
+          position: "absolute",
+          top: "45px",
+          left: "0",
+          margin: "1rem",
+          border: "none",
+          backgroundColor: "rgba(120,120,138,0.15)",
+          padding: "10px",
+          borderRadius: "50%",
+          boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          zIndex: 1000,
+        }}
+        aria-label="رجوع"
+      >
+        <img src={arrowBack} alt="" width={24} height={24} />
+      </button>
+      <div className="mt-3 container-fluid px-3" dir="rtl" style={{ position: "absolute" }}>
+        {/* Back Button */}
+
+
+        <h2
+          style={{
+            textAlign: "center",
+            marginBottom: "20px",
+            fontWeight: "bold",
+            padding: "3px",
+            fontSize: "2.5rem",
+            fontWeight: "700",
+            color: "transparent",
+            background: "linear-gradient(45deg, #2d3436 0%, #007bff 100%)",
+            WebkitBackgroundClip: "text",
+            backgroundClip: "text",
+            letterSpacing: "-0.5px",
+          }}
+        >
+          مكاتبات صادره داخلية
+        </h2>
+
+        <div className="d-flex justify-content-between align-items-center mb-4">
+          <button
+            className="btn btn-success"
+            onClick={() => navigate("/createMokatbatSaderaInternal")}
+          >
+            إضافة مكاتبة
+          </button>
+          <div style={{ position: "relative", maxWidth: 400 }}>
+  <span
+    style={{
+      position: "absolute",
+      top: "50%",
+      left: "10px",
+      transform: "translateY(-50%)",
+      color: "#999",
+      pointerEvents: "none", // allows click through to the input
+      fontSize: "16px"
+    }}
+  >
+    🔍
+  </span>
+  <input
+    type="text"
+    className="form-control shadow-sm"
+    placeholder="ابحث في الكود، الموضوع، التاريخ، الجهة..."
+    value={searchQuery}
+    onChange={(e) => {
+      setSearchQuery(e.target.value);
+      setCurrentPage(1);
+    }}
+    style={{
+      paddingLeft: "2rem", // Add enough padding so the icon doesn't overlap text
+      height: "38px",
+      borderRight: "none",
+      borderTopLeftRadius: "0.375rem",
+      borderBottomLeftRadius: "0.375rem"
+    }}
+  />
+
+            <i
+              className="bi bi-search"
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "10px",
+                transform: "translateY(-50%)",
+                color: "#aaa",
+                fontSize: "1.1rem",
+              }}
+            />
+          </div>
+        </div>
+
+        <table
+          ref={tableRef}
+          className="table table-bordered border-primary text-end text-center"
+          style={{
+            backgroundColor: "white",
+            tableLayout: "fixed",
+            wordBreak: "break-word",
+          }}
+        >
+          <thead>
+            <tr>
+              <th style={{ backgroundColor: '#f8f9fa', width: "2.5%" }}>م</th>
+              <th style={{ backgroundColor: "#f8f9fa" }}>الكود</th>
+              <th style={{ backgroundColor: '#f8f9fa', width: '40%' }}>الموضوع</th>
+              <th style={{ backgroundColor: "#f8f9fa" }}>الجهة المرسل منها</th>
+              <th style={{ backgroundColor: "#f8f9fa" }}>الجهة الصادر لها</th>
+              <th style={{ backgroundColor: "#f8f9fa" }}></th>
+              {/* <th style={{ backgroundColor: "#f8f9fa" }}>عدد المرفقات</th> */}
+              {/* <th style={{ backgroundColor: "#f8f9fa" }}>مرفق صورة</th>
+              <th style={{ backgroundColor: "#f8f9fa" }}>مرفق PDF</th>
+              <th style={{ backgroundColor: "#f8f9fa" }}>عمليات</th> */}
+              <th style={{ backgroundColor: "#f8f9fa" }}>التاريخ</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pageItems.map((item, idx) => (
+              <tr key={item.id}>
+                <td>{startIdx + idx + 1}</td>
+                <td>{item.code}</td>
+                <td>{item.topic}</td>
+            
+                <td>{item.elGehaElMorsalMenha}</td>
+                <td>{item.elGehaElSaderLaha}</td>
+                <td style={{ display: "flex", justifyContent: "center", alignItems: "center" }} >
+                  {/* Images Button */}
+                  <button
+                    className="btn btn-sm btn-primary"
+                    onClick={() => navigate(`/mkatabatSaderaInternalImages/${item.id}`)}
+                    disabled={item.image == null}
+                    title={!item.imagePaths || item.imagePaths.length === 0 ? "" : ""}
+                  >
+                    <i className="bi bi-images"></i>
+                  </button>
+
+                  {/* PDF Button */}
+                  <button
+                    className="btn btn-sm btn-primary mx-1"
+                    disabled={item.filePdf == null}
+                    onClick={() => {
+                      if (item.filePdf != null) {
+                        window.open(item.filePdf, "_blank", "noopener,noreferrer");
+                      }
+                    }}
+                  //title={!item.filePdf ? "لا يوجد ملف PDF" : ""}
+                  >
+                    <i className="bi bi-filetype-pdf"></i>
+                  </button>
+
+                  {/* Delete Button */}
+                  <button
+                    className="btn btn-sm btn-danger mx-1"
+                    onClick={() => handleDelete(item.id)}
+                  >
+                    <i className="bi bi-trash3-fill"></i>
+                  </button>
+                </td>
+    <td>{item.date}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {/* Pagination Controls */}
+        <nav aria-label="Page navigation">
+          <div style={{ overflowX: "auto" }}>
+            <ul className="pagination justify-content-center flex-wrap">
+              <li className={`page-item ${currentPage === 1 && "disabled"}`}>
+                <button
+                  className="page-link"
+                  onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
+                >
+                  السابق
+                </button>
+              </li>
+              {Array.from({ length: totalPages }, (_, i) => (
+                <li
+                  key={i + 1}
+                  className={`page-item ${currentPage === i + 1 && "active"
+                    }`}
+                >
+                  <button
+                    className="page-link"
+                    onClick={() => setCurrentPage(i + 1)}
+                  >
+                    {i + 1}
+                  </button>
+                </li>
+              ))}
+              <li
+                className={`page-item ${currentPage === totalPages && "disabled"
+                  }`}
+              >
+                <button
+                  className="page-link"
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(p + 1, totalPages))
+                  }
+                >
+                  التالي
+                </button>
+              </li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+    </>
+  );
+
+  // render
+  return ( <div style={{ backgroundImage: `linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(233,236,239,0.85)), url(${image1})`, 
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundRepeat: "no-repeat",
+         minHeight: "100vh",
+          padding: "0px" }}>
+          { mokatbat.loading
+         ? loadingSpinner()
+         : mokatbat.err
+         ? errorView()
+        : renderTable()}
+
+          </div>
+          );
+};
